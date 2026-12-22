@@ -3,13 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>GPS Tracker Pro - تتبع حي</title>
+<meta name="referrer" content="origin">
+<title>GPS Tracker Pro - تتبع حي (العراق)</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
 <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, sans-serif; }
   html, body { height:100%; overflow:hidden; background:#0a0e1a; color:#fff; }
-  #map { position:absolute; inset:0; z-index:1; }
+  #map { position:absolute; inset:0; z-index:1; background:#0a0e1a; }
 
   .header {
     position:absolute; top:0; left:0; right:0; z-index:1000;
@@ -162,24 +163,39 @@
   .auth-tab.active { background:rgba(59,130,246,0.25); border-color:#3b82f6; color:#fff; }
   .auth-error { color:#ef4444; font-size:12px; text-align:center; margin-top:10px; min-height:16px; }
 
-  .modal {
-    position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,0.7);
-    display:none; align-items:center; justify-content:center; padding:20px;
-  }
-  .modal.active { display:flex; }
-  .modal-content {
-    background:linear-gradient(135deg,#1e293b,#0f172a);
-    border:1px solid rgba(59,130,246,0.3); border-radius:18px;
-    padding:24px; max-width:400px; width:100%;
-    box-shadow:0 20px 60px rgba(0,0,0,0.6);
-  }
-  .modal-content h3 { margin-bottom:16px; color:#60a5fa; font-size:17px; }
-  .modal-content input { margin-bottom:12px; }
-
   .leaflet-container { background:#0a0e1a; }
-  .leaflet-tile-pane { filter:brightness(0.85) contrast(1.1) hue-rotate(180deg) invert(0.05); }
+
+  /* ✅ فلتر D2 الداكن على خرائط OSM */
+  .leaflet-tile-pane {
+    filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7);
+  }
+
   .leaflet-control-zoom a { background:rgba(15,23,42,0.95) !important; color:#3b82f6 !important; border-color:rgba(59,130,246,0.3) !important; }
   .leaflet-routing-container { display:none !important; }
+
+  /* شعار D2 */
+  .d2-attribution {
+    position:absolute; bottom:8px; right:8px; z-index:900;
+    background:rgba(15,23,42,0.9); border:1px solid rgba(59,130,246,0.3);
+    border-radius:8px; padding:4px 10px; font-size:11px; color:#60a5fa;
+    font-weight:700; letter-spacing:1px;
+  }
+
+  /* ✅ تحذير HTTPS */
+  .https-warning {
+    position:fixed; top:0; left:0; right:0; z-index:4000;
+    background:linear-gradient(135deg,#f59e0b,#dc2626);
+    color:#fff; padding:12px 16px; text-align:center;
+    font-size:13px; font-weight:600;
+    display:flex; align-items:center; justify-content:center; gap:12px;
+    flex-wrap:wrap;
+  }
+  .https-warning a {
+    background:#fff; color:#dc2626; padding:6px 14px;
+    border-radius:8px; text-decoration:none; font-weight:700;
+    font-size:12px;
+  }
+  .https-warning.hidden { display:none; }
 
   @media (max-width:768px) {
     .sidebar { width:280px; }
@@ -197,12 +213,18 @@
 </head>
 <body>
 
+<!-- ✅ تحذير HTTPS -->
+<div class="https-warning hidden" id="httpsWarning">
+  <span>⚠️ مشاركة الموقع تتطلب اتصالاً آمناً (HTTPS)</span>
+  <a id="httpsLink" href="#">فتح النسخة الآمنة</a>
+</div>
+
 <!-- AUTH SCREEN -->
 <div class="auth-screen" id="authScreen">
   <div class="auth-card">
     <div class="auth-logo">📍</div>
     <h2>GPS Tracker Pro</h2>
-    <p>تتبع أصدقاءك لحظياً على الخريطة</p>
+    <p>تتبع أصدقاءك لحظياً على خريطة العراق</p>
     <div class="auth-tabs">
       <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل دخول</div>
       <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">حساب جديد</div>
@@ -219,13 +241,14 @@
 
 <!-- MAIN APP -->
 <div id="map"></div>
+<div class="d2-attribution">D2 · IRAQ MAP</div>
 
 <div class="header">
   <div class="logo">
     <div class="logo-icon">📍</div>
     <div>
       <div>GPS Tracker Pro</div>
-      <div style="font-size:11px; color:#94a3b8; font-weight:400;">تتبع حي لحظي</div>
+      <div style="font-size:11px; color:#94a3b8; font-weight:400;">تتبع حي لحظي - العراق</div>
     </div>
   </div>
   <div class="header-right">
@@ -284,7 +307,7 @@ import {
   remove, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
 
-// ✅ إعدادات Firebase الخاصة بك
+// ✅ إعدادات Firebase
 const firebaseConfig = {
   apiKey: "AIzaSyBet2xAAVEFKoP2rL9FFIdj9xZc2sgRnFI",
   authDomain: "gps-tracker-e4e2d.firebaseapp.com",
@@ -299,15 +322,60 @@ const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getDatabase(app);
 
+// ==================== حدود العراق ====================
+const IRAQ_BOUNDS = L.latLngBounds(
+  L.latLng(29.06, 38.79),
+  L.latLng(37.38, 48.57)
+);
+
+// ✅ كشف HTTPS
+const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+if (!isSecure) {
+  const warn = document.getElementById('httpsWarning');
+  warn.classList.remove('hidden');
+  document.getElementById('httpsLink').href = 'https://' + location.host + location.pathname + location.search;
+}
+
 // ==================== MAP ====================
-const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([24.7136, 46.6753], 6);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+const map = L.map('map', {
+  zoomControl: true,
+  attributionControl: false,
+  maxBounds: IRAQ_BOUNDS,
+  maxBoundsViscosity: 1.0,
+  minZoom: 6,
+  maxZoom: 19
+}).setView([33.3152, 44.3661], 7);
+
+// ✅ خريطة OSM مجانية (بدون API key) + فلتر D2 الداكن في CSS
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  referrerPolicy: 'origin',
+  attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+// ✅ رسم حدود العراق
+fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries/IRQ.geo.json')
+  .then(r => r.json())
+  .then(data => {
+    const layer = L.geoJSON(data, {
+      style: {
+        color: '#3b82f6',
+        weight: 2,
+        opacity: 0.8,
+        fillColor: '#3b82f6',
+        fillOpacity: 0.03
+      }
+    }).addTo(map);
+    map.fitBounds(layer.getBounds(), { padding: [20, 20] });
+  })
+  .catch(() => {});
 
 // ==================== STATE ====================
 let currentUser = null;
 let userProfile = null;
 let myLocation = null;
 let myMarker = null;
+let accuracyCircle = null;
 let watchId = null;
 let isSharing = false;
 let friendMarkers = {};
@@ -315,6 +383,59 @@ let friendData = {};
 let routingControl = null;
 let friendsList = [];
 let friendUnsubscribers = [];
+let presenceInterval = null;
+
+// ==================== HELPERS ====================
+function escapeHtml(str) {
+  if (str == null) return '';
+  return String(str).replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  })[c]);
+}
+
+function toMillis(ts) {
+  if (!ts) return 0;
+  if (typeof ts === 'number') return ts;
+  if (ts.seconds) return ts.seconds * 1000;
+  return 0;
+}
+
+function timeAgo(ts) {
+  const ms = toMillis(ts);
+  if (!ms) return 'غير متصل';
+  const diff = Date.now() - ms;
+  if (diff < 0) return 'قبل لحظات';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'قبل لحظات';
+  if (mins < 60) return `قبل ${mins} دقيقة`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `قبل ${hrs} ساعة`;
+  return `قبل ${Math.floor(hrs / 24)} يوم`;
+}
+
+function colorFor(uid) {
+  const colors = ['#3b82f6,#8b5cf6', '#f59e0b,#ef4444', '#10b981,#059669', '#ec4899,#8b5cf6', '#06b6d4,#3b82f6', '#f97316,#dc2626'];
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) hash = uid.charCodeAt(i) + ((hash << 5) - hash);
+  return colors[Math.abs(hash) % colors.length];
+}
+
+function makeIcon(color, label) {
+  return L.divIcon({
+    className: 'custom-marker',
+    html: `<div style="
+      width:36px; height:36px; border-radius:50% 50% 50% 0;
+      background:${color}; transform:rotate(-45deg);
+      border:3px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.5);
+      display:flex; align-items:center; justify-content:center;
+    "><span style="transform:rotate(45deg); font-weight:700; color:#fff; font-size:13px;">${escapeHtml(label)}</span></div>`,
+    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -36]
+  });
+}
+
+function isInsideIraq(lat, lng) {
+  return IRAQ_BOUNDS.contains(L.latLng(lat, lng));
+}
 
 // ==================== AUTH ====================
 let authMode = 'login';
@@ -360,7 +481,8 @@ window.handleAuth = async () => {
       'auth/weak-password': 'كلمة المرور ضعيفة',
       'auth/user-not-found': 'لا يوجد حساب بهذا البريد',
       'auth/wrong-password': 'كلمة المرور خاطئة',
-      'auth/invalid-credential': 'بيانات الدخول خاطئة'
+      'auth/invalid-credential': 'بيانات الدخول خاطئة',
+      'auth/operation-not-allowed': 'تسجيل الدخول بـ Email/Password غير مفعّل في Firebase'
     };
     errEl.textContent = msgs[err.code] || err.message;
   } finally {
@@ -383,6 +505,7 @@ onAuthStateChanged(auth, async (user) => {
     startPresenceHeartbeat();
   } else {
     currentUser = null;
+    stopPresenceHeartbeat();
     cleanup();
     document.getElementById('authScreen').classList.remove('hidden');
   }
@@ -392,6 +515,7 @@ window.logout = async () => {
   if (isSharing) await stopSharing();
   if (currentUser) {
     await remove(ref(db, `locations/${currentUser.uid}`));
+    await set(ref(db, `status/${currentUser.uid}`), { online: false, lastSeen: serverTimestamp() });
   }
   await signOut(auth);
 };
@@ -401,19 +525,59 @@ function startPresenceHeartbeat() {
   const statusRef = ref(db, `status/${currentUser.uid}`);
   set(statusRef, { online: true, lastSeen: serverTimestamp() });
   onDisconnect(statusRef).set({ online: false, lastSeen: serverTimestamp() });
+
+  if (presenceInterval) clearInterval(presenceInterval);
+  presenceInterval = setInterval(() => {
+    if (currentUser) {
+      set(statusRef, { online: true, lastSeen: serverTimestamp() });
+    }
+  }, 30000);
+}
+
+function stopPresenceHeartbeat() {
+  if (presenceInterval) { clearInterval(presenceInterval); presenceInterval = null; }
 }
 
 // ==================== SHARING ====================
-window.startSharing = () => {
+window.startSharing = async () => {
   if (!navigator.geolocation) return alert('المتصفح لا يدعم تحديد الموقع');
+
+  // ✅ تحقق HTTPS قبل كل شيء
+  if (!isSecure) {
+    alert('⚠️ مشاركة الموقع تتطلب HTTPS.\n\nافتح النسخة الآمنة من الرابط في الشريط العلوي.');
+    return;
+  }
+
   if (isSharing) return;
 
+  // ✅ تحقق من الصلاحية
+  if (navigator.permissions) {
+    try {
+      const perm = await navigator.permissions.query({ name: 'geolocation' });
+      if (perm.state === 'denied') {
+        alert('❌ تم رفض إذن الموقع.\n\nيرجى السماح به من إعدادات المتصفح (أيقونة القفل في شريط العنوان ← الموقع ← السماح).');
+        return;
+      }
+    } catch (e) {}
+  }
+
   let firstFix = true;
+  let disconnectSet = false;
+
   watchId = navigator.geolocation.watchPosition(
     async (pos) => {
-      myLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      if (!isInsideIraq(lat, lng)) {
+        document.getElementById('myCoords').innerHTML =
+          `<span style="color:#f59e0b;">⚠️ موقعك خارج حدود العراق (${lat.toFixed(4)}, ${lng.toFixed(4)})</span>`;
+        return;
+      }
+
+      myLocation = { lat, lng, accuracy: pos.coords.accuracy };
       document.getElementById('myCoords').innerHTML =
-        `📍 ${myLocation.lat.toFixed(5)}, ${myLocation.lng.toFixed(5)}<br>الدقة: ${Math.round(myLocation.accuracy)}م`;
+        `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}<br>الدقة: ${Math.round(myLocation.accuracy)}م`;
 
       updateMyMarker();
 
@@ -427,7 +591,10 @@ window.startSharing = () => {
           updatedAt: serverTimestamp(),
           sharing: true
         });
-        onDisconnect(locRef).remove();
+        if (!disconnectSet) {
+          onDisconnect(locRef).remove();
+          disconnectSet = true;
+        }
       }
 
       if (firstFix) {
@@ -435,7 +602,13 @@ window.startSharing = () => {
         firstFix = false;
       }
     },
-    (err) => alert('فشل تحديد الموقع: ' + err.message),
+    (err) => {
+      let msg = 'فشل تحديد الموقع';
+      if (err.code === 1) msg = '❌ تم رفض إذن الموقع. اسمح به من إعدادات المتصفح.';
+      else if (err.code === 2) msg = '❌ الموقع غير متاح حالياً. تأكد من تشغيل GPS.';
+      else if (err.code === 3) msg = '⏱️ انتهت مهلة تحديد الموقع. حاول مرة أخرى.';
+      alert(msg);
+    },
     { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
   );
 
@@ -454,6 +627,9 @@ window.stopSharing = async () => {
   if (currentUser) {
     await remove(ref(db, `locations/${currentUser.uid}`));
     if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+    if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
+    myLocation = null;
+    document.getElementById('myCoords').innerHTML = '';
   }
 };
 
@@ -466,6 +642,21 @@ function updateMyMarker() {
     myMarker = L.marker(latlng, { icon: makeIcon('#22c55e', 'أنا'), zIndexOffset: 1000 })
       .addTo(map)
       .bindPopup('<b>موقعي الحالي</b>');
+  }
+
+  if (myLocation.accuracy) {
+    if (!accuracyCircle) {
+      accuracyCircle = L.circle(latlng, {
+        radius: myLocation.accuracy,
+        color: '#22c55e',
+        weight: 1,
+        opacity: 0.6,
+        fillColor: '#22c55e',
+        fillOpacity: 0.1
+      }).addTo(map);
+    } else {
+      accuracyCircle.setLatLng(latlng).setRadius(myLocation.accuracy);
+    }
   }
 }
 
@@ -556,11 +747,13 @@ function renderFriendsList() {
     const d = friendData[f.uid] || { online: false };
     const hasLoc = d.lat != null;
     const timeStr = d.lastSeen ? timeAgo(d.lastSeen) : 'لم يشارك بعد';
+    const safeName = escapeHtml(f.name);
+    const initial = escapeHtml(f.name.charAt(0).toUpperCase());
     return `
       <div class="user-card ${d.online ? '' : 'offline'}" onclick="${hasLoc ? `focusFriend('${f.uid}')` : ''}" id="fc-${f.uid}">
-        <div class="avatar" style="background:linear-gradient(135deg,${colorFor(f.uid)})">${f.name.charAt(0).toUpperCase()}</div>
+        <div class="avatar" style="background:linear-gradient(135deg,${colorFor(f.uid)})">${initial}</div>
         <div class="user-info">
-          <div class="user-name">${f.name} ${d.online ? '<span class="online-badge" style="width:8px;height:8px;"></span>' : ''}</div>
+          <div class="user-name">${safeName} ${d.online ? '<span class="online-badge" style="width:8px;height:8px;"></span>' : ''}</div>
           <div class="user-coords">${hasLoc ? `${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}` : 'لا يوجد موقع'}</div>
           <div class="user-time">${d.online ? 'متصل الآن' : timeStr}</div>
         </div>
@@ -573,30 +766,18 @@ function renderFriendsList() {
   }).join('');
 }
 
-function timeAgo(ts) {
-  if (!ts) return 'غير متصل';
-  const diff = Date.now() - ts;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'قبل لحظات';
-  if (mins < 60) return `قبل ${mins} دقيقة`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `قبل ${hrs} ساعة`;
-  return `قبل ${Math.floor(hrs / 24)} يوم`;
-}
-
-function colorFor(uid) {
-  const colors = ['#3b82f6,#8b5cf6', '#f59e0b,#ef4444', '#10b981,#059669', '#ec4899,#8b5cf6', '#06b6d4,#3b82f6', '#f97316,#dc2626'];
-  let hash = 0;
-  for (let i = 0; i < uid.length; i++) hash = uid.charCodeAt(i) + ((hash << 5) - hash);
-  return colors[Math.abs(hash) % colors.length];
-}
-
 function updateFriendMarker(uid) {
   const d = friendData[uid];
   if (!d || d.lat == null) {
     if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
     return;
   }
+
+  if (!isInsideIraq(d.lat, d.lng)) {
+    if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
+    return;
+  }
+
   const latlng = [d.lat, d.lng];
   const icon = makeIcon(d.online ? '#8b5cf6' : '#64748b', d.name.charAt(0));
 
@@ -612,7 +793,7 @@ function updateFriendMarker(uid) {
 }
 
 function popupContent(d, uid) {
-  return `<b>${d.name}</b><br>
+  return `<b>${escapeHtml(d.name)}</b><br>
     ${d.online ? '🟢 متصل' : '⚪ غير متصل'}<br>
     الدقة: ${d.accuracy || '?'}م<br>
     <button onclick="routeTo('${uid}')" style="margin-top:8px; padding:6px 12px; background:#3b82f6; color:#fff; border:none; border-radius:6px; cursor:pointer;">🧭 التوجيه إليه</button>`;
@@ -633,6 +814,7 @@ window.routeTo = (uid) => {
   if (!myLocation) return alert('شغّل مشاركة موقعك أولاً');
   const d = friendData[uid];
   if (!d || d.lat == null) return alert('لا يوجد موقع متاح');
+  if (!isInsideIraq(d.lat, d.lng)) return alert('الصديق خارج حدود العراق');
   drawRoute(myLocation.lat, myLocation.lng, d.lat, d.lng, d.name);
 };
 
@@ -651,7 +833,7 @@ function drawRoute(lat1, lng1, lat2, lng2, label) {
       addWaypoints: false, extendToWaypoints: false
     },
     createMarker: (i, wp, n) => {
-      if (i === 0) return L.marker(wp.latLng, { icon: makeIcon('#22c55e', 'أنت') });
+      if (i === 0) return L.marker(wp.latLng, { icon: makeIcon('#22c55e', 'أنا') });
       if (i === n - 1) return L.marker(wp.latLng, { icon: makeIcon('#ef4444', '🎯') });
       return null;
     },
@@ -663,7 +845,7 @@ function drawRoute(lat1, lng1, lat2, lng2, label) {
     const dist = (r.summary.totalDistance / 1000).toFixed(2);
     const time = Math.round(r.summary.totalTime / 60);
     document.getElementById('routeInfo').innerHTML =
-      `<span>🛣️ ${dist} كم</span><span>⏱️ ${time} دقيقة</span><span>🎯 ${label}</span>`;
+      `<span>🛣️ ${dist} كم</span><span>⏱️ ${time} دقيقة</span><span>🎯 ${escapeHtml(label)}</span>`;
   });
 
   routingControl.on('routingerror', () => {
@@ -684,34 +866,31 @@ window.searchDestination = async () => {
 
   const coordMatch = q.match(/^(-?\d+\.?\d*)\s*[,\s]\s*(-?\d+\.?\d*)$/);
   if (coordMatch) {
-    drawRoute(myLocation.lat, myLocation.lng, parseFloat(coordMatch[1]), parseFloat(coordMatch[2]), q);
+    const lat = parseFloat(coordMatch[1]);
+    const lng = parseFloat(coordMatch[2]);
+    if (!isInsideIraq(lat, lng)) return alert('⚠️ الإحداثيات خارج حدود العراق');
+    drawRoute(myLocation.lat, myLocation.lng, lat, lng, q);
     return;
   }
 
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
+    const viewbox = '38.79,37.38,48.57,29.06';
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1&countrycodes=iq&viewbox=${viewbox}&bounded=1`,
+      { headers: { 'Accept': 'application/json' } }
+    );
     const data = await res.json();
-    if (data.length === 0) return alert('لم يتم العثور على الوجهة');
-    drawRoute(myLocation.lat, myLocation.lng, parseFloat(data[0].lat), parseFloat(data[0].lon), data[0].display_name.split(',')[0]);
+    if (data.length === 0) return alert('لم يتم العثور على الوجهة داخل العراق');
+    const lat = parseFloat(data[0].lat);
+    const lng = parseFloat(data[0].lon);
+    if (!isInsideIraq(lat, lng)) return alert('⚠️ الوجهة خارج حدود العراق');
+    drawRoute(myLocation.lat, myLocation.lng, lat, lng, data[0].display_name.split(',')[0]);
   } catch (err) {
     alert('خطأ في البحث');
   }
 };
 
-// ==================== HELPERS ====================
-function makeIcon(color, label) {
-  return L.divIcon({
-    className: 'custom-marker',
-    html: `<div style="
-      width:36px; height:36px; border-radius:50% 50% 50% 0;
-      background:${color}; transform:rotate(-45deg);
-      border:3px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.5);
-      display:flex; align-items:center; justify-content:center;
-    "><span style="transform:rotate(45deg); font-weight:700; color:#fff; font-size:13px;">${label}</span></div>`,
-    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -36]
-  });
-}
-
+// ==================== UI ====================
 document.getElementById('toggleSidebar').addEventListener('click', function() {
   const sb = document.getElementById('sidebar');
   sb.classList.toggle('collapsed');
@@ -727,6 +906,7 @@ function cleanup() {
   friendData = {};
   friendsList = [];
   if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+  if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
   clearRoute();
 }
 </script>
