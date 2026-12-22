@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>GPS Tracker Pro - تتبع حي</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css"/>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', Tahoma, sans-serif; }
+  html, body { height:100%; overflow:hidden; background:#0a0e1a; color:#fff; }
+  #map { position:absolute; inset:0; z-index:1; }
+
+  .header {
+    position:absolute; top:0; left:0; right:0; z-index:1000;
+    background:linear-gradient(135deg, rgba(15,23,42,0.97), rgba(30,41,59,0.97));
+    backdrop-filter:blur(12px); padding:10px 16px;
+    display:flex; align-items:center; justify-content:space-between;
+    border-bottom:1px solid rgba(59,130,246,0.3);
+    box-shadow:0 4px 20px rgba(0,0,0,0.4);
+  }
+  .logo { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; }
+  .logo-icon {
+    width:34px; height:34px; border-radius:10px;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center; font-size:18px;
+    box-shadow:0 0 20px rgba(59,130,246,0.5);
+  }
+  .header-right { display:flex; align-items:center; gap:10px; }
+  .me-badge {
+    display:flex; align-items:center; gap:8px;
+    background:rgba(59,130,246,0.15); border:1px solid rgba(59,130,246,0.3);
+    border-radius:20px; padding:5px 12px; font-size:12px;
+  }
+  .me-avatar {
+    width:24px; height:24px; border-radius:50%;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:700;
+  }
+  .status-dot {
+    width:8px; height:8px; border-radius:50%; background:#22c55e;
+    box-shadow:0 0 8px #22c55e; animation:pulse 2s infinite;
+  }
+  .status-dot.offline { background:#ef4444; box-shadow:0 0 8px #ef4444; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  .sidebar {
+    position:absolute; top:58px; right:0; bottom:0; width:320px; z-index:999;
+    background:linear-gradient(180deg, rgba(15,23,42,0.97), rgba(15,23,42,0.92));
+    backdrop-filter:blur(12px); border-left:1px solid rgba(59,130,246,0.3);
+    overflow-y:auto; transition:transform 0.3s ease;
+  }
+  .sidebar::-webkit-scrollbar { width:6px; }
+  .sidebar::-webkit-scrollbar-thumb { background:#3b82f6; border-radius:3px; }
+  .sidebar.collapsed { transform:translateX(100%); }
+
+  .section { padding:14px 16px; border-bottom:1px solid rgba(59,130,246,0.15); }
+  .section-title {
+    font-size:12px; font-weight:700; color:#60a5fa;
+    text-transform:uppercase; letter-spacing:1px; margin-bottom:10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .section-title::before {
+    content:''; width:3px; height:13px; background:#3b82f6; border-radius:2px;
+  }
+
+  input, select {
+    width:100%; padding:10px 12px; margin-bottom:10px;
+    background:rgba(30,41,59,0.8); border:1px solid rgba(59,130,246,0.3);
+    border-radius:10px; color:#fff; font-size:14px; outline:none; transition:all 0.2s;
+  }
+  input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,0.2); }
+  input::placeholder { color:#64748b; }
+
+  .btn {
+    width:100%; padding:10px; border:none; border-radius:10px;
+    font-weight:700; font-size:14px; cursor:pointer; transition:all 0.2s;
+    display:flex; align-items:center; justify-content:center; gap:8px;
+  }
+  .btn-primary { background:linear-gradient(135deg,#3b82f6,#8b5cf6); color:#fff; box-shadow:0 4px 15px rgba(59,130,246,0.4); }
+  .btn-primary:hover { transform:translateY(-2px); }
+  .btn-danger { background:linear-gradient(135deg,#ef4444,#dc2626); color:#fff; }
+  .btn-success { background:linear-gradient(135deg,#22c55e,#16a34a); color:#fff; }
+  .btn-warning { background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; }
+  .btn-sm { padding:7px 12px; font-size:12px; width:auto; }
+
+  .user-card {
+    background:rgba(30,41,59,0.6); border:1px solid rgba(59,130,246,0.2);
+    border-radius:12px; padding:11px; margin-bottom:9px;
+    display:flex; align-items:center; gap:10px; cursor:pointer; transition:all 0.2s;
+  }
+  .user-card:hover { background:rgba(59,130,246,0.15); border-color:#3b82f6; transform:translateX(-3px); }
+  .user-card.active { background:rgba(59,130,246,0.25); border-color:#3b82f6; }
+  .user-card.offline { opacity:0.55; }
+  .avatar {
+    width:38px; height:38px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-weight:700; font-size:14px; flex-shrink:0;
+    border:2px solid rgba(255,255,255,0.2);
+  }
+  .user-info { flex:1; min-width:0; }
+  .user-name { font-weight:600; font-size:14px; margin-bottom:2px; display:flex; align-items:center; gap:6px; }
+  .user-coords { font-size:11px; color:#94a3b8; font-family:monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .user-time { font-size:10px; color:#64748b; }
+  .online-badge { width:10px; height:10px; border-radius:50%; background:#22c55e; box-shadow:0 0 6px #22c55e; flex-shrink:0; }
+  .online-badge.offline { background:#64748b; box-shadow:none; }
+  .user-actions { display:flex; gap:4px; }
+  .icon-btn {
+    width:30px; height:30px; border-radius:8px; border:none;
+    background:rgba(59,130,246,0.2); color:#60a5fa; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size:14px;
+    transition:all 0.2s;
+  }
+  .icon-btn:hover { background:#3b82f6; color:#fff; }
+  .icon-btn.danger:hover { background:#ef4444; }
+
+  .toggle-btn {
+    position:absolute; top:70px; right:332px; z-index:1001;
+    width:34px; height:34px; border-radius:10px;
+    background:rgba(15,23,42,0.95); border:1px solid rgba(59,130,246,0.3);
+    color:#3b82f6; cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:all 0.3s;
+  }
+  .toggle-btn.collapsed { right:12px; }
+
+  .routing-panel {
+    position:absolute; bottom:20px; left:20px; z-index:1000;
+    background:rgba(15,23,42,0.95); backdrop-filter:blur(12px);
+    border:1px solid rgba(59,130,246,0.3); border-radius:14px;
+    padding:14px; min-width:260px; box-shadow:0 8px 30px rgba(0,0,0,0.5);
+  }
+  .routing-panel h4 { font-size:13px; color:#60a5fa; margin-bottom:10px; }
+  .route-info { font-size:12px; color:#94a3b8; margin-top:8px; display:flex; gap:10px; flex-wrap:wrap; }
+
+  .auth-screen {
+    position:fixed; inset:0; z-index:3000;
+    background:linear-gradient(135deg,#0a0e1a,#1e293b);
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .auth-screen.hidden { display:none; }
+  .auth-card {
+    background:linear-gradient(135deg,#1e293b,#0f172a);
+    border:1px solid rgba(59,130,246,0.3); border-radius:20px;
+    padding:32px; max-width:400px; width:100%;
+    box-shadow:0 20px 60px rgba(0,0,0,0.6);
+  }
+  .auth-logo {
+    width:64px; height:64px; border-radius:16px; margin:0 auto 16px;
+    background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+    display:flex; align-items:center; justify-content:center; font-size:32px;
+    box-shadow:0 0 30px rgba(59,130,246,0.5);
+  }
+  .auth-card h2 { text-align:center; margin-bottom:6px; font-size:22px; }
+  .auth-card p { text-align:center; color:#94a3b8; font-size:13px; margin-bottom:22px; }
+  .auth-tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .auth-tab {
+    flex:1; padding:9px; text-align:center; border-radius:10px;
+    background:rgba(30,41,59,0.6); border:1px solid rgba(59,130,246,0.2);
+    cursor:pointer; font-size:13px; font-weight:600; color:#94a3b8; transition:all 0.2s;
+  }
+  .auth-tab.active { background:rgba(59,130,246,0.25); border-color:#3b82f6; color:#fff; }
+  .auth-error { color:#ef4444; font-size:12px; text-align:center; margin-top:10px; min-height:16px; }
+
+  .modal {
+    position:fixed; inset:0; z-index:2000; background:rgba(0,0,0,0.7);
+    display:none; align-items:center; justify-content:center; padding:20px;
+  }
+  .modal.active { display:flex; }
+  .modal-content {
+    background:linear-gradient(135deg,#1e293b,#0f172a);
+    border:1px solid rgba(59,130,246,0.3); border-radius:18px;
+    padding:24px; max-width:400px; width:100%;
+    box-shadow:0 20px 60px rgba(0,0,0,0.6);
+  }
+  .modal-content h3 { margin-bottom:16px; color:#60a5fa; font-size:17px; }
+  .modal-content input { margin-bottom:12px; }
+
+  .leaflet-container { background:#0a0e1a; }
+  .leaflet-tile-pane { filter:brightness(0.85) contrast(1.1) hue-rotate(180deg) invert(0.05); }
+  .leaflet-control-zoom a { background:rgba(15,23,42,0.95) !important; color:#3b82f6 !important; border-color:rgba(59,130,246,0.3) !important; }
+  .leaflet-routing-container { display:none !important; }
+
+  @media (max-width:768px) {
+    .sidebar { width:280px; }
+    .toggle-btn { right:292px; }
+    .routing-panel { left:10px; right:10px; bottom:10px; min-width:auto; }
+    .me-badge span { display:none; }
+  }
+  .hidden { display:none !important; }
+  .spinner {
+    width:16px; height:16px; border:2px solid rgba(255,255,255,0.3);
+    border-top-color:#fff; border-radius:50%; animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- AUTH SCREEN -->
+<div class="auth-screen" id="authScreen">
+  <div class="auth-card">
+    <div class="auth-logo">📍</div>
+    <h2>GPS Tracker Pro</h2>
+    <p>تتبع أصدقاءك لحظياً على الخريطة</p>
+    <div class="auth-tabs">
+      <div class="auth-tab active" id="tabLogin" onclick="switchAuthTab('login')">تسجيل دخول</div>
+      <div class="auth-tab" id="tabRegister" onclick="switchAuthTab('register')">حساب جديد</div>
+    </div>
+    <div id="registerFields" style="display:none;">
+      <input type="text" id="regName" placeholder="اسمك الكامل" autocomplete="off">
+    </div>
+    <input type="email" id="authEmail" placeholder="البريد الإلكتروني" autocomplete="email">
+    <input type="password" id="authPassword" placeholder="كلمة المرور (6 أحرف على الأقل)" autocomplete="current-password">
+    <button class="btn btn-primary" id="authBtn" onclick="handleAuth()">تسجيل الدخول</button>
+    <div class="auth-error" id="authError"></div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="map"></div>
+
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">📍</div>
+    <div>
+      <div>GPS Tracker Pro</div>
+      <div style="font-size:11px; color:#94a3b8; font-weight:400;">تتبع حي لحظي</div>
+    </div>
+  </div>
+  <div class="header-right">
+    <div class="me-badge">
+      <div class="me-avatar" id="meAvatar">?</div>
+      <span id="meName">...</span>
+      <div class="status-dot" id="myStatusDot"></div>
+    </div>
+    <button class="icon-btn danger" onclick="logout()" title="تسجيل خروج">🚪</button>
+  </div>
+</div>
+
+<button class="toggle-btn" id="toggleSidebar" title="القائمة">☰</button>
+
+<div class="sidebar" id="sidebar">
+  <div class="section">
+    <div class="section-title">موقعي الحالي</div>
+    <button class="btn btn-success" onclick="startSharing()" id="shareBtn">📡 بدء مشاركة موقعي</button>
+    <button class="btn btn-warning hidden" onclick="stopSharing()" id="stopShareBtn">⏸️ إيقاف المشاركة</button>
+    <div id="myCoords" style="font-size:11px; color:#94a3b8; margin-top:10px; font-family:monospace;"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">إضافة صديق</div>
+    <input type="email" id="friendEmail" placeholder="بريد الصديق الإلكتروني" autocomplete="off">
+    <button class="btn btn-primary" onclick="addFriend()">➕ إضافة صديق</button>
+    <div style="font-size:11px; color:#64748b; margin-top:8px; line-height:1.5;">
+      سيظهر صديقك على الخريطة تلقائياً عندما يشارك موقعه.
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">الأصدقاء المتتبعون</div>
+    <div id="usersList"></div>
+  </div>
+</div>
+
+<div class="routing-panel hidden" id="routingPanel">
+  <h4>🧭 المسار إلى الوجهة</h4>
+  <input type="text" id="destSearch" placeholder="ابحث عن وجهة أو إحداثيات">
+  <button class="btn btn-primary btn-sm" style="width:100%; margin-bottom:8px;" onclick="searchDestination()">🔍 بحث</button>
+  <button class="btn btn-danger btn-sm" style="width:100%;" onclick="clearRoute()">✖ إلغاء المسار</button>
+  <div class="route-info" id="routeInfo"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import {
+  getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  signOut, onAuthStateChanged, updateProfile
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import {
+  getDatabase, ref, set, get, onValue, onDisconnect,
+  remove, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+// ✅ إعدادات Firebase الخاصة بك
+const firebaseConfig = {
+  apiKey: "AIzaSyBet2xAAVEFKoP2rL9FFIdj9xZc2sgRnFI",
+  authDomain: "gps-tracker-e4e2d.firebaseapp.com",
+  databaseURL: "https://gps-tracker-e4e2d-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "gps-tracker-e4e2d",
+  storageBucket: "gps-tracker-e4e2d.firebasestorage.app",
+  messagingSenderId: "6085466755",
+  appId: "1:6085466755:web:fb04c9e492bda88241d9b6"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+
+// ==================== MAP ====================
+const map = L.map('map', { zoomControl: true, attributionControl: false }).setView([24.7136, 46.6753], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+
+// ==================== STATE ====================
+let currentUser = null;
+let userProfile = null;
+let myLocation = null;
+let myMarker = null;
+let watchId = null;
+let isSharing = false;
+let friendMarkers = {};
+let friendData = {};
+let routingControl = null;
+let friendsList = [];
+let friendUnsubscribers = [];
+
+// ==================== AUTH ====================
+let authMode = 'login';
+window.switchAuthTab = (mode) => {
+  authMode = mode;
+  document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+  document.getElementById('registerFields').style.display = mode === 'register' ? 'block' : 'none';
+  document.getElementById('authBtn').textContent = mode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
+  document.getElementById('authError').textContent = '';
+};
+
+window.handleAuth = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const password = document.getElementById('authPassword').value;
+  const errEl = document.getElementById('authError');
+  const btn = document.getElementById('authBtn');
+  errEl.textContent = '';
+
+  if (!email || !password) { errEl.textContent = 'أدخل البريد وكلمة المرور'; return; }
+  if (password.length < 6) { errEl.textContent = 'كلمة المرور 6 أحرف على الأقل'; return; }
+
+  btn.innerHTML = '<div class="spinner"></div>';
+  btn.disabled = true;
+
+  try {
+    if (authMode === 'register') {
+      const name = document.getElementById('regName').value.trim();
+      if (!name) throw new Error('أدخل اسمك');
+      const cred = await createUserWithEmailAndPassword(auth, email, password);
+      await updateProfile(cred.user, { displayName: name });
+      await set(ref(db, `users/${cred.user.uid}`), {
+        name, email: email.toLowerCase(),
+        createdAt: serverTimestamp()
+      });
+    } else {
+      await signInWithEmailAndPassword(auth, email, password);
+    }
+  } catch (err) {
+    const msgs = {
+      'auth/email-already-in-use': 'البريد مستخدم مسبقاً',
+      'auth/invalid-email': 'بريد غير صحيح',
+      'auth/weak-password': 'كلمة المرور ضعيفة',
+      'auth/user-not-found': 'لا يوجد حساب بهذا البريد',
+      'auth/wrong-password': 'كلمة المرور خاطئة',
+      'auth/invalid-credential': 'بيانات الدخول خاطئة'
+    };
+    errEl.textContent = msgs[err.code] || err.message;
+  } finally {
+    btn.innerHTML = authMode === 'register' ? 'إنشاء حساب' : 'تسجيل الدخول';
+    btn.disabled = false;
+  }
+};
+
+onAuthStateChanged(auth, async (user) => {
+  if (user) {
+    currentUser = user;
+    const snap = await get(ref(db, `users/${user.uid}`));
+    userProfile = snap.exists() ? snap.val() : { name: user.displayName || 'مستخدم', email: user.email };
+
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('meName').textContent = userProfile.name;
+    document.getElementById('meAvatar').textContent = userProfile.name.charAt(0).toUpperCase();
+
+    await loadFriends();
+    startPresenceHeartbeat();
+  } else {
+    currentUser = null;
+    cleanup();
+    document.getElementById('authScreen').classList.remove('hidden');
+  }
+});
+
+window.logout = async () => {
+  if (isSharing) await stopSharing();
+  if (currentUser) {
+    await remove(ref(db, `locations/${currentUser.uid}`));
+  }
+  await signOut(auth);
+};
+
+// ==================== PRESENCE ====================
+function startPresenceHeartbeat() {
+  const statusRef = ref(db, `status/${currentUser.uid}`);
+  set(statusRef, { online: true, lastSeen: serverTimestamp() });
+  onDisconnect(statusRef).set({ online: false, lastSeen: serverTimestamp() });
+}
+
+// ==================== SHARING ====================
+window.startSharing = () => {
+  if (!navigator.geolocation) return alert('المتصفح لا يدعم تحديد الموقع');
+  if (isSharing) return;
+
+  let firstFix = true;
+  watchId = navigator.geolocation.watchPosition(
+    async (pos) => {
+      myLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      document.getElementById('myCoords').innerHTML =
+        `📍 ${myLocation.lat.toFixed(5)}, ${myLocation.lng.toFixed(5)}<br>الدقة: ${Math.round(myLocation.accuracy)}م`;
+
+      updateMyMarker();
+
+      if (currentUser) {
+        const locRef = ref(db, `locations/${currentUser.uid}`);
+        await set(locRef, {
+          lat: myLocation.lat,
+          lng: myLocation.lng,
+          accuracy: Math.round(myLocation.accuracy),
+          name: userProfile.name,
+          updatedAt: serverTimestamp(),
+          sharing: true
+        });
+        onDisconnect(locRef).remove();
+      }
+
+      if (firstFix) {
+        map.setView([myLocation.lat, myLocation.lng], 15, { animate: true });
+        firstFix = false;
+      }
+    },
+    (err) => alert('فشل تحديد الموقع: ' + err.message),
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+  );
+
+  isSharing = true;
+  document.getElementById('shareBtn').classList.add('hidden');
+  document.getElementById('stopShareBtn').classList.remove('hidden');
+  document.getElementById('myStatusDot').classList.remove('offline');
+};
+
+window.stopSharing = async () => {
+  if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  isSharing = false;
+  document.getElementById('shareBtn').classList.remove('hidden');
+  document.getElementById('stopShareBtn').classList.add('hidden');
+  document.getElementById('myStatusDot').classList.add('offline');
+  if (currentUser) {
+    await remove(ref(db, `locations/${currentUser.uid}`));
+    if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+  }
+};
+
+function updateMyMarker() {
+  if (!myLocation) return;
+  const latlng = [myLocation.lat, myLocation.lng];
+  if (myMarker) {
+    myMarker.setLatLng(latlng);
+  } else {
+    myMarker = L.marker(latlng, { icon: makeIcon('#22c55e', 'أنا'), zIndexOffset: 1000 })
+      .addTo(map)
+      .bindPopup('<b>موقعي الحالي</b>');
+  }
+}
+
+// ==================== FRIENDS ====================
+window.addFriend = async () => {
+  const email = document.getElementById('friendEmail').value.trim().toLowerCase();
+  if (!email) return alert('أدخل بريد الصديق');
+
+  const usersSnap = await get(ref(db, 'users'));
+  if (!usersSnap.exists()) return alert('لا يوجد مستخدمون بعد');
+
+  let friendUid = null, friendName = null;
+  usersSnap.forEach(child => {
+    const u = child.val();
+    if (u.email && u.email.toLowerCase() === email) {
+      friendUid = child.key;
+      friendName = u.name;
+    }
+  });
+
+  if (!friendUid) return alert('لا يوجد مستخدم بهذا البريد. تأكد أن صديقك سجّل حساباً.');
+  if (friendUid === currentUser.uid) return alert('لا يمكن إضافة نفسك!');
+
+  await set(ref(db, `friends/${currentUser.uid}/${friendUid}`), {
+    name: friendName, email, addedAt: serverTimestamp()
+  });
+
+  document.getElementById('friendEmail').value = '';
+  await loadFriends();
+  alert(`✅ تمت إضافة ${friendName}`);
+};
+
+window.removeFriend = async (uid) => {
+  if (!confirm('إزالة هذا الصديق؟')) return;
+  await remove(ref(db, `friends/${currentUser.uid}/${uid}`));
+  if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
+  await loadFriends();
+};
+
+async function loadFriends() {
+  friendUnsubscribers.forEach(fn => fn());
+  friendUnsubscribers = [];
+
+  const snap = await get(ref(db, `friends/${currentUser.uid}`));
+  friendsList = [];
+  if (snap.exists()) {
+    snap.forEach(c => friendsList.push({ uid: c.key, ...c.val() }));
+  }
+
+  renderFriendsList();
+  subscribeToFriendsData();
+}
+
+function subscribeToFriendsData() {
+  friendsList.forEach(friend => {
+    const locUnsub = onValue(ref(db, `locations/${friend.uid}`), (snap) => {
+      if (snap.exists()) {
+        friendData[friend.uid] = { ...friend, ...snap.val(), online: true };
+      } else {
+        friendData[friend.uid] = { ...friend, online: false, lat: null, lng: null };
+      }
+      updateFriendMarker(friend.uid);
+      renderFriendsList();
+    });
+    friendUnsubscribers.push(locUnsub);
+
+    const statusUnsub = onValue(ref(db, `status/${friend.uid}`), (snap) => {
+      const status = snap.exists() ? snap.val() : { online: false };
+      if (friendData[friend.uid]) {
+        friendData[friend.uid].online = status.online && friendData[friend.uid].lat != null;
+        if (status.lastSeen) friendData[friend.uid].lastSeen = status.lastSeen;
+        updateFriendMarker(friend.uid);
+        renderFriendsList();
+      }
+    });
+    friendUnsubscribers.push(statusUnsub);
+  });
+}
+
+function renderFriendsList() {
+  const list = document.getElementById('usersList');
+  if (friendsList.length === 0) {
+    list.innerHTML = '<div style="text-align:center; color:#64748b; font-size:13px; padding:20px;">لا يوجد أصدقاء. أضف صديقاً بالبريد.</div>';
+    return;
+  }
+
+  list.innerHTML = friendsList.map(f => {
+    const d = friendData[f.uid] || { online: false };
+    const hasLoc = d.lat != null;
+    const timeStr = d.lastSeen ? timeAgo(d.lastSeen) : 'لم يشارك بعد';
+    return `
+      <div class="user-card ${d.online ? '' : 'offline'}" onclick="${hasLoc ? `focusFriend('${f.uid}')` : ''}" id="fc-${f.uid}">
+        <div class="avatar" style="background:linear-gradient(135deg,${colorFor(f.uid)})">${f.name.charAt(0).toUpperCase()}</div>
+        <div class="user-info">
+          <div class="user-name">${f.name} ${d.online ? '<span class="online-badge" style="width:8px;height:8px;"></span>' : ''}</div>
+          <div class="user-coords">${hasLoc ? `${d.lat.toFixed(4)}, ${d.lng.toFixed(4)}` : 'لا يوجد موقع'}</div>
+          <div class="user-time">${d.online ? 'متصل الآن' : timeStr}</div>
+        </div>
+        <div class="user-actions">
+          ${hasLoc ? `<button class="icon-btn" onclick="event.stopPropagation(); routeTo('${f.uid}')" title="التوجيه">🧭</button>` : ''}
+          <button class="icon-btn danger" onclick="event.stopPropagation(); removeFriend('${f.uid}')" title="حذف">🗑️</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function timeAgo(ts) {
+  if (!ts) return 'غير متصل';
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'قبل لحظات';
+  if (mins < 60) return `قبل ${mins} دقيقة`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `قبل ${hrs} ساعة`;
+  return `قبل ${Math.floor(hrs / 24)} يوم`;
+}
+
+function colorFor(uid) {
+  const colors = ['#3b82f6,#8b5cf6', '#f59e0b,#ef4444', '#10b981,#059669', '#ec4899,#8b5cf6', '#06b6d4,#3b82f6', '#f97316,#dc2626'];
+  let hash = 0;
+  for (let i = 0; i < uid.length; i++) hash = uid.charCodeAt(i) + ((hash << 5) - hash);
+  return colors[Math.abs(hash) % colors.length];
+}
+
+function updateFriendMarker(uid) {
+  const d = friendData[uid];
+  if (!d || d.lat == null) {
+    if (friendMarkers[uid]) { map.removeLayer(friendMarkers[uid]); delete friendMarkers[uid]; }
+    return;
+  }
+  const latlng = [d.lat, d.lng];
+  const icon = makeIcon(d.online ? '#8b5cf6' : '#64748b', d.name.charAt(0));
+
+  if (friendMarkers[uid]) {
+    friendMarkers[uid].setLatLng(latlng);
+    friendMarkers[uid].setIcon(icon);
+    friendMarkers[uid].setPopupContent(popupContent(d, uid));
+  } else {
+    friendMarkers[uid] = L.marker(latlng, { icon })
+      .addTo(map)
+      .bindPopup(popupContent(d, uid));
+  }
+}
+
+function popupContent(d, uid) {
+  return `<b>${d.name}</b><br>
+    ${d.online ? '🟢 متصل' : '⚪ غير متصل'}<br>
+    الدقة: ${d.accuracy || '?'}م<br>
+    <button onclick="routeTo('${uid}')" style="margin-top:8px; padding:6px 12px; background:#3b82f6; color:#fff; border:none; border-radius:6px; cursor:pointer;">🧭 التوجيه إليه</button>`;
+}
+
+window.focusFriend = (uid) => {
+  const d = friendData[uid];
+  if (!d || d.lat == null) return;
+  map.setView([d.lat, d.lng], 15, { animate: true });
+  if (friendMarkers[uid]) friendMarkers[uid].openPopup();
+  document.querySelectorAll('.user-card').forEach(c => c.classList.remove('active'));
+  const el = document.getElementById(`fc-${uid}`);
+  if (el) el.classList.add('active');
+};
+
+// ==================== ROUTING ====================
+window.routeTo = (uid) => {
+  if (!myLocation) return alert('شغّل مشاركة موقعك أولاً');
+  const d = friendData[uid];
+  if (!d || d.lat == null) return alert('لا يوجد موقع متاح');
+  drawRoute(myLocation.lat, myLocation.lng, d.lat, d.lng, d.name);
+};
+
+function drawRoute(lat1, lng1, lat2, lng2, label) {
+  clearRoute();
+  document.getElementById('routingPanel').classList.remove('hidden');
+
+  routingControl = L.Routing.control({
+    waypoints: [L.latLng(lat1, lng1), L.latLng(lat2, lng2)],
+    router: L.Routing.osrmv1({ serviceUrl: 'https://router.project-osrm.org/route/v1', profile: 'driving' }),
+    lineOptions: {
+      styles: [
+        { color: '#3b82f6', opacity: 0.9, weight: 6 },
+        { color: '#60a5fa', opacity: 0.5, weight: 12 }
+      ],
+      addWaypoints: false, extendToWaypoints: false
+    },
+    createMarker: (i, wp, n) => {
+      if (i === 0) return L.marker(wp.latLng, { icon: makeIcon('#22c55e', 'أنت') });
+      if (i === n - 1) return L.marker(wp.latLng, { icon: makeIcon('#ef4444', '🎯') });
+      return null;
+    },
+    fitSelectedRoutes: true, show: false, addWaypoints: false, routeWhileDragging: false
+  }).addTo(map);
+
+  routingControl.on('routesfound', (e) => {
+    const r = e.routes[0];
+    const dist = (r.summary.totalDistance / 1000).toFixed(2);
+    const time = Math.round(r.summary.totalTime / 60);
+    document.getElementById('routeInfo').innerHTML =
+      `<span>🛣️ ${dist} كم</span><span>⏱️ ${time} دقيقة</span><span>🎯 ${label}</span>`;
+  });
+
+  routingControl.on('routingerror', () => {
+    document.getElementById('routeInfo').innerHTML = '<span style="color:#ef4444;">تعذر حساب المسار</span>';
+  });
+}
+
+window.clearRoute = () => {
+  if (routingControl) { map.removeControl(routingControl); routingControl = null; }
+  document.getElementById('routingPanel').classList.add('hidden');
+  document.getElementById('routeInfo').innerHTML = '';
+};
+
+window.searchDestination = async () => {
+  const q = document.getElementById('destSearch').value.trim();
+  if (!q) return;
+  if (!myLocation) return alert('شغّل مشاركة موقعك أولاً');
+
+  const coordMatch = q.match(/^(-?\d+\.?\d*)\s*[,\s]\s*(-?\d+\.?\d*)$/);
+  if (coordMatch) {
+    drawRoute(myLocation.lat, myLocation.lng, parseFloat(coordMatch[1]), parseFloat(coordMatch[2]), q);
+    return;
+  }
+
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(q)}&limit=1`);
+    const data = await res.json();
+    if (data.length === 0) return alert('لم يتم العثور على الوجهة');
+    drawRoute(myLocation.lat, myLocation.lng, parseFloat(data[0].lat), parseFloat(data[0].lon), data[0].display_name.split(',')[0]);
+  } catch (err) {
+    alert('خطأ في البحث');
+  }
+};
+
+// ==================== HELPERS ====================
+function makeIcon(color, label) {
+  return L.divIcon({
+    className: 'custom-marker',
+    html: `<div style="
+      width:36px; height:36px; border-radius:50% 50% 50% 0;
+      background:${color}; transform:rotate(-45deg);
+      border:3px solid #fff; box-shadow:0 4px 12px rgba(0,0,0,0.5);
+      display:flex; align-items:center; justify-content:center;
+    "><span style="transform:rotate(45deg); font-weight:700; color:#fff; font-size:13px;">${label}</span></div>`,
+    iconSize: [36, 36], iconAnchor: [18, 36], popupAnchor: [0, -36]
+  });
+}
+
+document.getElementById('toggleSidebar').addEventListener('click', function() {
+  const sb = document.getElementById('sidebar');
+  sb.classList.toggle('collapsed');
+  this.classList.toggle('collapsed');
+  this.textContent = sb.classList.contains('collapsed') ? '☰' : '✕';
+});
+
+function cleanup() {
+  friendUnsubscribers.forEach(fn => fn());
+  friendUnsubscribers = [];
+  Object.values(friendMarkers).forEach(m => map.removeLayer(m));
+  friendMarkers = {};
+  friendData = {};
+  friendsList = [];
+  if (myMarker) { map.removeLayer(myMarker); myMarker = null; }
+  clearRoute();
+}
+</script>
+</body>
+</html>
